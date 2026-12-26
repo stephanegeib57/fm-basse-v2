@@ -1,0 +1,42 @@
+name: Build FM-1 Custom C99
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recuperer le projet
+        uses: actions/checkout@v4
+
+      - name: Compiler tous les fichiers src/ et le test d'un coup
+        run: |
+          mkdir -p build
+          cc -std=c99 -O2 -Wall -Wextra -Werror -Isrc src/*.c tests/smoke_test.c -o build/smoke_test
+
+      - name: Verifier l'absence de powf/expf/sinf/tanhf
+        run: |
+          if nm -u build/smoke_test | grep -Eq '\b(powf|expf|sinf|tanhf)\b'; then
+            echo "Erreur : appel libm interdit detecte"
+            exit 1
+          fi
+
+      - name: Lancer le test global et creer test_mix.wav
+        run: |
+          ./build/smoke_test
+
+      - name: Mettre test_mix.wav en telechargement
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-mix-wav
+          path: test_mix.wav
+
+      - name: Verifier sur fm1-emu si installe
+        run: |
+          if command -v fm1-emu >/dev/null 2>&1; then
+            fm1-emu --headless --sr 48000 --block 64 --check-silence 1e-5
+          fi
+
